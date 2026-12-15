@@ -1,77 +1,122 @@
 using Discord;
 using Discord.Interactions;
 using Discord.WebSocket;
+using Lilia.Presentation.Configuration;
+using Lilia.Presentation.Utilities;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using System.Reflection;
+using Microsoft.Extensions.Options;
 
 namespace Lilia.Presentation.Services
 {
-    public class InteractionHandler : IHostedService
+    public class InteractionHandler
     {
         private readonly DiscordSocketClient _client;
         private readonly InteractionService _handler;
-        private readonly IServiceProvider _services;
+        private readonly IServiceProvider _rootServices;
+        private readonly IServiceScopeFactory _scopeFactory;
         private readonly ILogger<InteractionHandler> _logger;
         private readonly IConfiguration _configuration;
+        private readonly FeatureFlagsOptions _featureFlags;
 
-        public InteractionHandler(DiscordSocketClient client, InteractionService handler, IServiceProvider services, ILogger<InteractionHandler> logger, IConfiguration configuration)
+        private bool _initialized;
+
+        public InteractionHandler(
+            DiscordSocketClient client,
+            InteractionService handler,
+            IServiceProvider rootServices,
+            IServiceScopeFactory scopeFactory,
+            ILogger<InteractionHandler> logger,
+            IConfiguration configuration,
+            IOptions<FeatureFlagsOptions> featureFlags)
         {
             _client = client;
             _handler = handler;
-            _services = services;
+            _rootServices = rootServices;
+            _scopeFactory = scopeFactory;
             _logger = logger;
             _configuration = configuration;
+            _featureFlags = featureFlags.Value;
         }
 
-        public async Task StartAsync(CancellationToken cancellationToken)
+        public async Task InitializeAsync(CancellationToken cancellationToken = default)
         {
-            await _handler.AddModulesAsync(typeof(Modules.UnitModule).Assembly, _services);
+            if (_initialized)
+            {
+                return;
+            }
+
+            if (_featureFlags.EnableUnitManagement)
+            {
+                await _handler.AddModuleAsync<Modules.OrganisationModule>(_rootServices);
+                await _handler.AddModuleAsync<Modules.UnitModule>(_rootServices);
+                await _handler.AddModuleAsync<Modules.RegistryModule>(_rootServices);
+                _logger.LogInformation("Unit Management commands are ENABLED (OrganisationModule, UnitModule, RegistryModule registered).");
+            }
+            else
+            {
+                _logger.LogInformation("Unit Management commands are DISABLED (OrganisationModule, UnitModule, RegistryModule not registered).");
+            }
+
+            // Register Economy Slash & Component modules unconditionally.
+            await _handler.AddModuleAsync<Modules.EconomyModule>(_rootServices);
+            await _handler.AddModuleAsync<Modules.EconomyStaffModule>(_rootServices);
+            await _handler.AddModuleAsync<Modules.EconomyAdminModule>(_rootServices);
+            await _handler.AddModuleAsync<Modules.EconomyComponentModule>(_rootServices);
+            _logger.LogInformation("Economy interaction modules registered (EconomyModule, EconomyStaffModule, EconomyAdminModule, EconomyComponentModule).");
 
             _client.Ready += ReadyAsync;
             _handler.Log += LogAsync;
-            _client.InteractionCreated += HandleInteraction;
-            _handler.InteractionExecuted += HandleInteractionExecuted;
+            _client.InteractionCreated += OnInteractionCreatedAsync;
+            _handler.InteractionExecuted += HandleInteractionExecutedAsync;
+            _initialized = true;
         }
 
-        public Task StopAsync(CancellationToken cancellationToken)
+        public Task ShutdownAsync(CancellationToken cancellationToken = default)
         {
+            if (!_initialized)
+            {
+                return Task.CompletedTask;
+            }
+
             _client.Ready -= ReadyAsync;
             _handler.Log -= LogAsync;
-            _client.InteractionCreated -= HandleInteraction;
-            _handler.InteractionExecuted -= HandleInteractionExecuted;
+            _client.InteractionCreated -= OnInteractionCreatedAsync;
+            _handler.InteractionExecuted -= HandleInteractionExecutedAsync;
+            _initialized = false;
             return Task.CompletedTask;
         }
 
-        private async Task HandleInteraction(SocketInteraction interaction)
+        private Task OnInteractionCreatedAsync(SocketInteraction interaction)
+        {
+            // Offload to avoid blocking the Discord gateway thread while keeping DI scope alive across RunMode.Sync execution.
+            _ = ExecuteInteractionInScopeAsync(interaction);
+            return Task.CompletedTask;
+        }
+
+        private async Task ExecuteInteractionInScopeAsync(SocketInteraction interaction)
         {
             try
             {
+                await using var scope = _scopeFactory.CreateAsyncScope();
                 var context = new SocketInteractionContext(_client, interaction);
-                var result = await _handler.ExecuteCommandAsync(context, _services);
-
-                if(!result.IsSuccess)
-                {
-                    _logger.LogError("Error handling interactions: {ErrorReason}", result.ErrorReason);
-
-                    if(interaction.HasResponded)
-                    {
-                        await interaction.FollowupAsync($"**Error:** {result.ErrorReason}", ephemeral: true);
-                    }
-                    else
-                    {
-                        await interaction.RespondAsync($"**Error:** {result.ErrorReason}", ephemeral: true);
-                    }
-                }
+                await _handler.ExecuteCommandAsync(context, scope.ServiceProvider);
             }
-            catch(Exception ex)
+            catch (Exception ex)
             {
-                _logger.LogError(ex, "Exception occurred while handling interaction.");
+                _logger.LogError(ex, "Exception occurred while handling interaction {InteractionId}.", interaction.Id);
 
-                if(interaction.Type == InteractionType.ApplicationCommand)
+                if (interaction.Type == InteractionType.ApplicationCommand && interaction.HasResponded)
                 {
-                    await interaction.DeleteOriginalResponseAsync();
+                    try
+                    {
+                        await interaction.DeleteOriginalResponseAsync();
+                    }
+                    catch
+                    {
+                        // Best-effort cleanup.
+                    }
                 }
             }
         }
@@ -80,15 +125,18 @@ namespace Lilia.Presentation.Services
         {
             ulong? devGuildID = _configuration.GetValue<ulong?>("Discord:DevGuildId");
 
-            if(devGuildID.HasValue && devGuildID.Value != 0)
+            if (devGuildID.HasValue && devGuildID.Value != 0)
             {
-                Console.WriteLine($"[DEBUG] Discovered {_handler.Modules.Count} modules and {_handler.SlashCommands.Count} slash commands.");
-                await _handler.RegisterCommandsToGuildAsync(devGuildID.Value);
+                _logger.LogInformation("Syncing {ModuleCount} modules and {CommandCount} slash commands to guild {GuildId}.",
+                    _handler.Modules.Count, _handler.SlashCommands.Count, devGuildID.Value);
+                await _handler.RegisterCommandsToGuildAsync(devGuildID.Value, deleteMissing: true);
                 _logger.LogInformation("Commands registered to Server: {GuildId}", devGuildID.Value);
             }
             else
             {
-                await _handler.RegisterCommandsGloballyAsync();
+                _logger.LogInformation("Syncing {ModuleCount} modules and {CommandCount} slash commands globally.",
+                    _handler.Modules.Count, _handler.SlashCommands.Count);
+                await _handler.RegisterCommandsGloballyAsync(deleteMissing: true);
                 _logger.LogInformation("Commands registered globally.");
             }
         }
@@ -99,7 +147,7 @@ namespace Lilia.Presentation.Services
             {
                 LogSeverity.Critical => LogLevel.Critical,
                 LogSeverity.Error => LogLevel.Error,
-                LogSeverity.Warning =>  LogLevel.Warning,
+                LogSeverity.Warning => LogLevel.Warning,
                 LogSeverity.Info => LogLevel.Information,
                 LogSeverity.Verbose => LogLevel.Trace,
                 LogSeverity.Debug => LogLevel.Debug,
@@ -110,22 +158,32 @@ namespace Lilia.Presentation.Services
             return Task.CompletedTask;
         }
 
-        private async Task HandleInteractionExecuted(ICommandInfo command, IInteractionContext context, IResult result)
+        private async Task HandleInteractionExecutedAsync(ICommandInfo command, IInteractionContext context, IResult result)
         {
-            if(!result.IsSuccess)
+            if (result.IsSuccess)
             {
-                _logger.LogError("Command {CommandName} failed: {ErrorReason}", command?.Name, result.ErrorReason);
+                return;
+            }
 
-                if (result.Error == InteractionCommandError.UnknownCommand) return;
+            _logger.LogError("Interaction command {CommandName} failed: {Error} - {ErrorReason}",
+                command?.Name, result.Error, result.ErrorReason);
 
-                if (context.Interaction.HasResponded)
-                {
-                    await context.Interaction.FollowupAsync($"**Error:** {result.ErrorReason}", ephemeral: true);
-                }
-                else
-                {
-                    await context.Interaction.RespondAsync($"**Error:** {result.ErrorReason}", ephemeral: true);
-                }
+            if (result.Error == InteractionCommandError.UnknownCommand)
+            {
+                return;
+            }
+
+            var errorEmbed = EconomyEmbedFactory.BuildErrorEmbed(
+                result.Error == InteractionCommandError.UnmetPrecondition ? "Permission Denied" : "Command Error",
+                result.ErrorReason);
+
+            if (context.Interaction.HasResponded)
+            {
+                await context.Interaction.FollowupAsync(embed: errorEmbed, ephemeral: true);
+            }
+            else
+            {
+                await context.Interaction.RespondAsync(embed: errorEmbed, ephemeral: true);
             }
         }
     }
