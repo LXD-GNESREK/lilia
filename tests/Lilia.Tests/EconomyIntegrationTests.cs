@@ -26,10 +26,11 @@ namespace Lilia.Tests
             var db = scope.ServiceProvider.GetRequiredService<LiliaDBContext>();
 
             var appliedMigrations = (await db.Database.GetAppliedMigrationsAsync()).ToList();
-            Assert.Equal(3, appliedMigrations.Count);
+            Assert.Equal(4, appliedMigrations.Count);
             Assert.Contains(appliedMigrations, m => m.EndsWith("InitialCreate"));
             Assert.Contains(appliedMigrations, m => m.EndsWith("AddRegistryAndShops"));
             Assert.Contains(appliedMigrations, m => m.EndsWith("AddEconomySubsystem"));
+            Assert.Contains(appliedMigrations, m => m.EndsWith("AddRoleIncomeSubsystem"));
 
             await db.Database.OpenConnectionAsync();
             var conn = db.Database.GetDbConnection();
@@ -58,6 +59,8 @@ namespace Lilia.Tests
             Assert.Contains("EconomyAccounts", tables);
             Assert.Contains("EconomyTransactions", tables);
             Assert.Contains("WorkReminders", tables);
+            Assert.Contains("RoleIncomeConfigs", tables);
+            Assert.Contains("UserRoleIncomeClaims", tables);
 
             // WAL mode active via SqlitePragmaConnectionInterceptor
             await using var pragmaCmd = conn.CreateCommand();

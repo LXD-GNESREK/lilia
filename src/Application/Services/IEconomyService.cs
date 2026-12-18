@@ -6,6 +6,11 @@ namespace Lilia.Application.Services
     public interface IEconomyService
     {
         Task<Result<WorkResult>> ExecuteWorkAsync(ulong guildId, ulong userId, CancellationToken ct = default);
+        Task<Result<CollectRoleIncomeResult>> CollectRoleIncomeAsync(
+            ulong guildId,
+            ulong userId,
+            IReadOnlyCollection<ulong> userRoleIds,
+            CancellationToken ct = default);
         Task<Result<long>> GetBalanceAsync(ulong guildId, ulong userId, CancellationToken ct = default);
         Task<Result<AccountSummary>> GetAccountSummaryAsync(ulong guildId, ulong userId, CancellationToken ct = default);
         Task<Result<GuildEconomySnapshot>> GetLeaderboardAsync(ulong guildId, int page = 1, int pageSize = 10, CancellationToken ct = default);

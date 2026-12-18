@@ -151,5 +151,157 @@ namespace Lilia.Infrastructure.Persistence
         {
             return _dbContext.WorkReminders.FirstOrDefaultAsync(r => r.Id == reminderId, ct);
         }
+
+        public async Task<IReadOnlyList<RoleIncomeConfig>> GetRoleIncomeConfigsAsync(
+            ulong guildId,
+            CancellationToken ct = default)
+        {
+            var configs = await _dbContext.RoleIncomeConfigs
+                .Where(r => r.GuildId == guildId)
+                .ToListAsync(ct);
+
+            return configs
+                .OrderByDescending(r => r.Amount)
+                .ThenBy(r => r.RoleId)
+                .ToList();
+        }
+
+        public Task<RoleIncomeConfig?> GetRoleIncomeConfigAsync(
+            ulong guildId,
+            ulong roleId,
+            CancellationToken ct = default)
+        {
+            return _dbContext.RoleIncomeConfigs.FirstOrDefaultAsync(
+                r => r.GuildId == guildId && r.RoleId == roleId,
+                ct);
+        }
+
+        public async Task UpsertRoleIncomeConfigAsync(RoleIncomeConfig config, CancellationToken ct = default)
+        {
+            var existing = await _dbContext.RoleIncomeConfigs.FirstOrDefaultAsync(
+                r => r.GuildId == config.GuildId && r.RoleId == config.RoleId,
+                ct);
+
+            if (existing is not null)
+            {
+                existing.Update(config.Amount, config.IntervalSeconds, config.UpdatedAtUtc);
+            }
+            else
+            {
+                await _dbContext.RoleIncomeConfigs.AddAsync(config, ct);
+            }
+        }
+
+        public async Task<bool> DeleteRoleIncomeConfigAsync(
+            ulong guildId,
+            ulong roleId,
+            CancellationToken ct = default)
+        {
+            var existing = await _dbContext.RoleIncomeConfigs.FirstOrDefaultAsync(
+                r => r.GuildId == guildId && r.RoleId == roleId,
+                ct);
+
+            if (existing is null)
+            {
+                return false;
+            }
+
+            _dbContext.RoleIncomeConfigs.Remove(existing);
+            return true;
+        }
+
+        public async Task<IReadOnlyList<UserRoleIncomeClaim>> GetUserRoleIncomeClaimsAsync(
+            ulong guildId,
+            ulong userId,
+            IReadOnlyCollection<ulong> roleIds,
+            CancellationToken ct = default)
+        {
+            if (roleIds.Count == 0)
+            {
+                return Array.Empty<UserRoleIncomeClaim>();
+            }
+
+            var roleSet = roleIds as HashSet<ulong> ?? new HashSet<ulong>(roleIds);
+            var userClaims = await _dbContext.UserRoleIncomeClaims
+                .Where(c => c.GuildId == guildId && c.UserId == userId)
+                .ToListAsync(ct);
+
+            return userClaims.Where(c => roleSet.Contains(c.RoleId)).ToList();
+        }
+
+        public async Task UpsertUserRoleIncomeClaimsAsync(
+            IEnumerable<UserRoleIncomeClaim> claims,
+            CancellationToken ct = default)
+        {
+            var claimList = claims.ToList();
+            if (claimList.Count == 0)
+            {
+                return;
+            }
+
+            foreach (var group in claimList.GroupBy(c => (c.GuildId, c.UserId)))
+            {
+                var existingClaims = await _dbContext.UserRoleIncomeClaims
+                    .Where(c => c.GuildId == group.Key.GuildId && c.UserId == group.Key.UserId)
+                    .ToDictionaryAsync(c => c.RoleId, ct);
+
+                foreach (var claim in group)
+                {
+                    if (existingClaims.TryGetValue(claim.RoleId, out var existing))
+                    {
+                        existing.RecordCollection(claim.LastCollectedAtUtc);
+                    }
+                    else
+                    {
+                        await _dbContext.UserRoleIncomeClaims.AddAsync(claim, ct);
+                        existingClaims[claim.RoleId] = claim;
+                    }
+                }
+            }
+        }
+
+        public async Task DeleteRoleIncomeClaimsForRoleAsync(
+            ulong guildId,
+            ulong roleId,
+            CancellationToken ct = default)
+        {
+            var claims = await _dbContext.UserRoleIncomeClaims
+                .Where(c => c.GuildId == guildId && c.RoleId == roleId)
+                .ToListAsync(ct);
+
+            if (claims.Count > 0)
+            {
+                _dbContext.UserRoleIncomeClaims.RemoveRange(claims);
+            }
+        }
+
+        public async Task DeleteUserRoleIncomeClaimsAsync(
+            ulong guildId,
+            ulong userId,
+            CancellationToken ct = default)
+        {
+            var claims = await _dbContext.UserRoleIncomeClaims
+                .Where(c => c.GuildId == guildId && c.UserId == userId)
+                .ToListAsync(ct);
+
+            if (claims.Count > 0)
+            {
+                _dbContext.UserRoleIncomeClaims.RemoveRange(claims);
+            }
+        }
+
+        public async Task DeleteGuildRoleIncomeClaimsAsync(
+            ulong guildId,
+            CancellationToken ct = default)
+        {
+            var claims = await _dbContext.UserRoleIncomeClaims
+                .Where(c => c.GuildId == guildId)
+                .ToListAsync(ct);
+
+            if (claims.Count > 0)
+            {
+                _dbContext.UserRoleIncomeClaims.RemoveRange(claims);
+            }
+        }
     }
 }

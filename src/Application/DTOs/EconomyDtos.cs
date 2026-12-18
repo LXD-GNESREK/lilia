@@ -42,6 +42,19 @@ namespace Lilia.Application.DTOs
         DateTime? LastWorkAtUtc,
         string CurrencySymbol);
 
+    public sealed record RoleIncomeRuleDto(ulong RoleId, long Amount, int IntervalSeconds);
+
+    public sealed record CollectedRoleItem(ulong RoleId, long Amount, DateTime NextReadyAtUtc);
+
+    public sealed record CooldownRoleItem(ulong RoleId, long Amount, DateTime NextReadyAtUtc);
+
+    public sealed record CollectRoleIncomeResult(
+        long TotalCollected,
+        long NewBalance,
+        IReadOnlyList<CollectedRoleItem> CollectedRoles,
+        IReadOnlyList<CooldownRoleItem> CooldownRoles,
+        string CurrencySymbol);
+
     public static class EconomyErrorCodes
     {
         public const string WorkCooldown = "WORK_COOLDOWN";
@@ -65,5 +78,9 @@ namespace Lilia.Application.DTOs
         public const string NegativeBalancesPresent = "NEGATIVE_BALANCES_PRESENT";
         public const string AccountsAlreadyExist = "ACCOUNTS_ALREADY_EXIST";
         public const string PostImportSupplyMismatch = "POST_IMPORT_SUPPLY_MISMATCH";
+        public const string NoEligibleRoleIncome = "NO_ELIGIBLE_ROLE_INCOME";
+        public const string RoleIncomeOnCooldown = "ROLE_INCOME_ON_COOLDOWN";
+        public const string InvalidRoleIncomeConfig = "INVALID_ROLE_INCOME_CONFIG";
+        public const string RoleIncomeNotFound = "ROLE_INCOME_NOT_FOUND";
     }
 }

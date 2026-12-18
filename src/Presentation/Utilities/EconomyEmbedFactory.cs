@@ -57,6 +57,89 @@ namespace Lilia.Presentation.Utilities
                 .Build();
         }
 
+        public static Embed BuildCollectSuccessEmbed(CollectRoleIncomeResult result, IUser user)
+        {
+            var collectedLines = result.CollectedRoles.Select(item =>
+                $"• <@&{item.RoleId}> — **+{FormatAmount(item.Amount, result.CurrencySymbol)}** (next <t:{ToUnixSeconds(item.NextReadyAtUtc)}:R>)");
+
+            string header =
+                $"Total Collected: **{FormatAmount(result.TotalCollected, result.CurrencySymbol)}**\n" +
+                $"New Balance: **{FormatAmount(result.NewBalance, result.CurrencySymbol)}**\n\n";
+
+            string description = header + JoinLinesWithinLimit(collectedLines, maxLength: 3800);
+
+            var builder = new EmbedBuilder()
+                .WithAuthor(user.Username, user.GetDisplayAvatarUrl())
+                .WithColor(Color.Green)
+                .WithTitle("Role Income Collected")
+                .WithDescription(description)
+                .WithCurrentTimestamp();
+
+            if (result.CooldownRoles.Count > 0)
+            {
+                var cooldownLines = result.CooldownRoles.Select(item =>
+                    $"• <@&{item.RoleId}> ({FormatAmount(item.Amount, result.CurrencySymbol)}) — ready <t:{ToUnixSeconds(item.NextReadyAtUtc)}:R>");
+
+                builder.AddField(
+                    "Still on Cooldown",
+                    JoinLinesWithinLimit(cooldownLines, maxLength: 1000),
+                    inline: false);
+            }
+
+            return builder.Build();
+        }
+
+        public static Embed BuildCollectCooldownEmbed(CollectRoleIncomeResult cooldownInfo)
+        {
+            var lines = cooldownInfo.CooldownRoles.Select(item =>
+                $"• <@&{item.RoleId}> (**{FormatAmount(item.Amount, cooldownInfo.CurrencySymbol)}**) — ready <t:{ToUnixSeconds(item.NextReadyAtUtc)}:R>");
+
+            string body = cooldownInfo.CooldownRoles.Count == 0
+                ? "All of your eligible role incomes are currently on cooldown."
+                : "All of your eligible role incomes are currently on cooldown:\n\n" +
+                  JoinLinesWithinLimit(lines, maxLength: 3800);
+
+            return new EmbedBuilder()
+                .WithColor(Color.Orange)
+                .WithTitle("Role Income Cooldown Active")
+                .WithDescription(body)
+                .WithCurrentTimestamp()
+                .Build();
+        }
+
+        public static Embed BuildRoleIncomeListEmbed(
+            IReadOnlyList<RoleIncomeRuleDto> rules,
+            string currencySymbol,
+            Func<ulong, bool> roleExistsCheck)
+        {
+            string description;
+            if (rules.Count == 0)
+            {
+                description = "*No role-income rules are configured in this server.*";
+            }
+            else
+            {
+                var lines = rules.Select(rule =>
+                {
+                    string roleDisplay = roleExistsCheck(rule.RoleId)
+                        ? $"<@&{rule.RoleId}>"
+                        : $"<@&{rule.RoleId}> `[Deleted Role]` (`{rule.RoleId}`)";
+                    string interval = DurationParser.FormatDuration(rule.IntervalSeconds);
+                    return $"• {roleDisplay} — **{FormatAmount(rule.Amount, currencySymbol)}** every **{interval}**";
+                });
+
+                description = JoinLinesWithinLimit(lines, maxLength: 3900);
+            }
+
+            return new EmbedBuilder()
+                .WithColor(Color.Gold)
+                .WithTitle("Configured Role Incomes")
+                .WithDescription(description)
+                .WithFooter($"{rules.Count.ToString("N0", CultureInfo.InvariantCulture)} rule(s) configured")
+                .WithCurrentTimestamp()
+                .Build();
+        }
+
         public static Embed BuildBalanceEmbed(AccountSummary summary, IUser targetUser)
         {
             string rankDisplay = summary.Rank > 0
@@ -211,6 +294,42 @@ namespace Lilia.Presentation.Utilities
                 .WithDescription(description)
                 .WithCurrentTimestamp()
                 .Build();
+        }
+
+        private static string JoinLinesWithinLimit(IEnumerable<string> lines, int maxLength)
+        {
+            var sb = new StringBuilder();
+            int remaining = 0;
+
+            foreach (string line in lines)
+            {
+                if (remaining > 0)
+                {
+                    remaining++;
+                    continue;
+                }
+
+                int projectedLength = sb.Length + (sb.Length > 0 ? 1 : 0) + line.Length;
+                if (projectedLength > maxLength - 32 && sb.Length > 0)
+                {
+                    remaining = 1;
+                    continue;
+                }
+
+                if (sb.Length > 0)
+                {
+                    sb.Append('\n');
+                }
+
+                sb.Append(line);
+            }
+
+            if (remaining > 0)
+            {
+                sb.Append($"\n*...and {remaining} more.*");
+            }
+
+            return sb.ToString();
         }
 
         private static long ToUnixSeconds(DateTime utcDateTime)

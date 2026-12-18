@@ -122,6 +122,45 @@ namespace Lilia.Presentation.Services
             return TrySendAuditEmbedAsync(guildId, embed, ct);
         }
 
+        public Task LogRoleIncomeSetAsync(
+            ulong guildId,
+            ulong adminUserId,
+            ulong roleId,
+            long amount,
+            int intervalSeconds,
+            string currencySymbol,
+            CancellationToken ct = default)
+        {
+            var embed = new EmbedBuilder()
+                .WithColor(Color.Teal)
+                .WithTitle("Audit: RoleIncomeSet")
+                .AddField("Admin", $"<@{adminUserId}> (`{adminUserId}`)", inline: true)
+                .AddField("Role", $"<@&{roleId}> (`{roleId}`)", inline: true)
+                .AddField("Payout", EconomyEmbedFactory.FormatAmount(amount, currencySymbol), inline: true)
+                .AddField("Interval", $"{DurationParser.FormatDuration(intervalSeconds)} (`{intervalSeconds}s`)", inline: true)
+                .WithCurrentTimestamp()
+                .Build();
+
+            return TrySendAuditEmbedAsync(guildId, embed, ct);
+        }
+
+        public Task LogRoleIncomeRemovedAsync(
+            ulong guildId,
+            ulong adminUserId,
+            ulong roleId,
+            CancellationToken ct = default)
+        {
+            var embed = new EmbedBuilder()
+                .WithColor(Color.Orange)
+                .WithTitle("Audit: RoleIncomeRemoved")
+                .AddField("Admin", $"<@{adminUserId}> (`{adminUserId}`)", inline: true)
+                .AddField("Role", $"<@&{roleId}> (`{roleId}`)", inline: true)
+                .WithCurrentTimestamp()
+                .Build();
+
+            return TrySendAuditEmbedAsync(guildId, embed, ct);
+        }
+
         private async Task TrySendAuditEmbedAsync(ulong guildId, Embed embed, CancellationToken ct)
         {
             try

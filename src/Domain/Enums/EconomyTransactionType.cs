@@ -9,6 +9,7 @@ namespace Lilia.Domain.Enums
         StaffRemove = 4,
         AdminWipeUser = 5,
         AdminWipeGuild = 6,
-        MigrationImport = 7
+        MigrationImport = 7,
+        RoleIncome = 8
     }
 }

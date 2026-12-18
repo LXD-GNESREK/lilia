@@ -88,6 +88,161 @@ namespace Lilia.Application.Services
             }, ct);
         }
 
+        public async Task<Result<CollectRoleIncomeResult>> CollectRoleIncomeAsync(
+            ulong guildId,
+            ulong userId,
+            IReadOnlyCollection<ulong> userRoleIds,
+            CancellationToken ct = default)
+        {
+            var distinctRoleIds = (userRoleIds ?? Array.Empty<ulong>())
+                .Where(id => id != 0)
+                .Distinct()
+                .ToHashSet();
+
+            using var userLock = await _lockManager.AcquireUserLockAsync(guildId, userId, ct);
+
+            return await _unitOfWork.ExecuteInImmediateTransactionAsync(async token =>
+            {
+                DateTime utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+
+                if (distinctRoleIds.Count == 0)
+                {
+                    return Result<CollectRoleIncomeResult>.Failure(
+                        EconomyErrorCodes.NoEligibleRoleIncome,
+                        "You do not hold any roles configured for role income.");
+                }
+
+                var guildRules = await _repository.GetRoleIncomeConfigsAsync(guildId, token);
+                var matchingRules = guildRules
+                    .Where(r => distinctRoleIds.Contains(r.RoleId))
+                    .OrderByDescending(r => r.Amount)
+                    .ThenBy(r => r.RoleId)
+                    .ToList();
+
+                if (matchingRules.Count == 0)
+                {
+                    return Result<CollectRoleIncomeResult>.Failure(
+                        EconomyErrorCodes.NoEligibleRoleIncome,
+                        "You do not hold any roles configured for role income.");
+                }
+
+                var config = await _repository.GetGuildConfigAsync(guildId, token);
+                string symbol = config?.CurrencySymbol ?? "₡";
+
+                var matchingRoleIds = matchingRules.Select(r => r.RoleId).ToArray();
+                var existingClaims = await _repository.GetUserRoleIncomeClaimsAsync(guildId, userId, matchingRoleIds, token);
+                var claimsByRole = existingClaims.ToDictionary(c => c.RoleId);
+
+                var readyRoles = new List<CollectedRoleItem>();
+                var cooldownRoles = new List<CooldownRoleItem>();
+
+                foreach (var rule in matchingRules)
+                {
+                    if (!claimsByRole.TryGetValue(rule.RoleId, out var claim))
+                    {
+                        readyRoles.Add(new CollectedRoleItem(
+                            rule.RoleId,
+                            rule.Amount,
+                            utcNow.AddSeconds(rule.IntervalSeconds)));
+                    }
+                    else
+                    {
+                        DateTime nextReadyAtUtc = NormalizeUtc(claim.LastCollectedAtUtc).AddSeconds(rule.IntervalSeconds);
+                        if (utcNow >= nextReadyAtUtc)
+                        {
+                            readyRoles.Add(new CollectedRoleItem(
+                                rule.RoleId,
+                                rule.Amount,
+                                utcNow.AddSeconds(rule.IntervalSeconds)));
+                        }
+                        else
+                        {
+                            cooldownRoles.Add(new CooldownRoleItem(
+                                rule.RoleId,
+                                rule.Amount,
+                                nextReadyAtUtc));
+                        }
+                    }
+                }
+
+                if (readyRoles.Count == 0)
+                {
+                    var existingAccount = await _repository.GetAccountAsync(guildId, userId, token);
+                    long currentBalance = existingAccount?.Balance ?? 0L;
+
+                    return new Result<CollectRoleIncomeResult>(
+                        false,
+                        new CollectRoleIncomeResult(
+                            0L,
+                            currentBalance,
+                            Array.Empty<CollectedRoleItem>(),
+                            cooldownRoles,
+                            symbol),
+                        EconomyErrorCodes.RoleIncomeOnCooldown,
+                        "All of your eligible role incomes are currently on cooldown.");
+                }
+
+                long totalCollected = 0L;
+                try
+                {
+                    foreach (var ready in readyRoles)
+                    {
+                        totalCollected = checked(totalCollected + ready.Amount);
+                    }
+                }
+                catch (OverflowException)
+                {
+                    return Result<CollectRoleIncomeResult>.Failure(
+                        EconomyErrorCodes.BalanceOverflow,
+                        "Total role income payout would exceed the maximum supported amount.");
+                }
+
+                var account = await GetOrCreateAccountInTransactionAsync(guildId, userId, utcNow, token);
+                long balanceBefore = account.Balance;
+
+                try
+                {
+                    account.Credit(totalCollected, utcNow);
+                }
+                catch (OverflowException)
+                {
+                    return Result<CollectRoleIncomeResult>.Failure(
+                        EconomyErrorCodes.BalanceOverflow,
+                        "Balance would exceed the maximum supported amount.");
+                }
+
+                var updatedClaims = readyRoles
+                    .Select(r => new UserRoleIncomeClaim(guildId, userId, r.RoleId, utcNow))
+                    .ToList();
+                await _repository.UpsertUserRoleIncomeClaimsAsync(updatedClaims, token);
+
+                string reason = $"Role income ({readyRoles.Count} role(s)): {string.Join(", ", readyRoles.Select(r => r.RoleId))}";
+                await _repository.AddTransactionAsync(
+                    new EconomyTransaction(
+                        guildId: guildId,
+                        accountUserId: userId,
+                        actorUserId: userId,
+                        targetUserId: userId,
+                        type: EconomyTransactionType.RoleIncome,
+                        amount: totalCollected,
+                        balanceBefore: balanceBefore,
+                        balanceAfter: account.Balance,
+                        reason: reason,
+                        createdAtUtc: utcNow),
+                    token);
+
+                await _unitOfWork.SaveChangesAsync(token);
+
+                return Result<CollectRoleIncomeResult>.Success(
+                    new CollectRoleIncomeResult(
+                        totalCollected,
+                        account.Balance,
+                        readyRoles,
+                        cooldownRoles,
+                        symbol));
+            }, ct);
+        }
+
         public async Task<Result<long>> GetBalanceAsync(ulong guildId, ulong userId, CancellationToken ct = default)
         {
             var account = await _repository.GetAccountAsync(guildId, userId, ct);
@@ -387,6 +542,7 @@ namespace Lilia.Application.Services
 
                 long balanceBefore = account?.Balance ?? 0L;
                 account?.Wipe(utcNow);
+                await _repository.DeleteUserRoleIncomeClaimsAsync(guildId, targetUserId, token);
 
                 await _repository.AddTransactionAsync(
                     new EconomyTransaction(
@@ -434,6 +590,8 @@ namespace Lilia.Application.Services
                     totalWiped = checked(totalWiped + account.Balance);
                     account.Wipe(utcNow);
                 }
+
+                await _repository.DeleteGuildRoleIncomeClaimsAsync(guildId, token);
 
                 await _repository.AddTransactionAsync(
                     new EconomyTransaction(

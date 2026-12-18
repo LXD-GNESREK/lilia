@@ -22,5 +22,15 @@ namespace Lilia.Domain.Interfaces
         Task AddWorkReminderAsync(WorkReminder reminder, CancellationToken ct = default);
         Task<IReadOnlyList<WorkReminder>> GetDueRemindersAsync(DateTime utcNow, CancellationToken ct = default);
         Task<WorkReminder?> GetWorkReminderByIdAsync(long reminderId, CancellationToken ct = default);
+
+        Task<IReadOnlyList<RoleIncomeConfig>> GetRoleIncomeConfigsAsync(ulong guildId, CancellationToken ct = default);
+        Task<RoleIncomeConfig?> GetRoleIncomeConfigAsync(ulong guildId, ulong roleId, CancellationToken ct = default);
+        Task UpsertRoleIncomeConfigAsync(RoleIncomeConfig config, CancellationToken ct = default);
+        Task<bool> DeleteRoleIncomeConfigAsync(ulong guildId, ulong roleId, CancellationToken ct = default);
+        Task<IReadOnlyList<UserRoleIncomeClaim>> GetUserRoleIncomeClaimsAsync(ulong guildId, ulong userId, IReadOnlyCollection<ulong> roleIds, CancellationToken ct = default);
+        Task UpsertUserRoleIncomeClaimsAsync(IEnumerable<UserRoleIncomeClaim> claims, CancellationToken ct = default);
+        Task DeleteRoleIncomeClaimsForRoleAsync(ulong guildId, ulong roleId, CancellationToken ct = default);
+        Task DeleteUserRoleIncomeClaimsAsync(ulong guildId, ulong userId, CancellationToken ct = default);
+        Task DeleteGuildRoleIncomeClaimsAsync(ulong guildId, CancellationToken ct = default);
     }
 }

@@ -59,6 +59,41 @@ namespace Lilia.Presentation.Modules
                 components: EconomyEmbedFactory.BuildWorkReminderComponent(Context.Guild.Id, Context.User.Id, work.NextWorkAtUtc));
         }
 
+        [SlashCommand("collect", "Collect currency payouts from your eligible roles.")]
+        public async Task CollectAsync()
+        {
+            var invCtx = CommandInvocationContext.FromInteraction(Context);
+            ulong[] roleIds = Context.User is SocketGuildUser guildUser
+                ? guildUser.Roles.Select(r => r.Id).ToArray()
+                : Array.Empty<ulong>();
+
+            var result = await _economyService.CollectRoleIncomeAsync(Context.Guild.Id, Context.User.Id, roleIds);
+
+            if (!result.IsSuccess)
+            {
+                if (result.ErrorCode == EconomyErrorCodes.RoleIncomeOnCooldown && result.Value is not null)
+                {
+                    await _dispatcher.SendReplyAsync(
+                        invCtx,
+                        embed: EconomyEmbedFactory.BuildCollectCooldownEmbed(result.Value),
+                        ephemeral: true);
+                    return;
+                }
+
+                await _dispatcher.SendReplyAsync(
+                    invCtx,
+                    embed: EconomyEmbedFactory.BuildErrorEmbed(
+                        "Collect Failed",
+                        result.ErrorMessage ?? "Unable to collect role income."),
+                    ephemeral: true);
+                return;
+            }
+
+            await _dispatcher.SendReplyAsync(
+                invCtx,
+                embed: EconomyEmbedFactory.BuildCollectSuccessEmbed(result.Value!, Context.User));
+        }
+
         [SlashCommand("balance", "Check your or another member's balance.")]
         public async Task BalanceAsync(
             [Summary("user", "Member whose balance you want to view (defaults to yourself).")] SocketGuildUser? user = null)

@@ -22,6 +22,8 @@ namespace Lilia.Infrastructure.Data
         public DbSet<EconomyAccount> EconomyAccounts { get; set; }
         public DbSet<EconomyTransaction> EconomyTransactions { get; set; }
         public DbSet<WorkReminder> WorkReminders { get; set; }
+        public DbSet<RoleIncomeConfig> RoleIncomeConfigs { get; set; }
+        public DbSet<UserRoleIncomeClaim> UserRoleIncomeClaims { get; set; }
 
         public LiliaDBContext(DbContextOptions<LiliaDBContext> options) : base(options) {}
 
@@ -133,6 +135,32 @@ namespace Lilia.Infrastructure.Data
                 entity.Property(r => r.Id).ValueGeneratedOnAdd();
                 entity.HasIndex(r => new { r.GuildId, r.UserId, r.TriggerAtUtc }).IsUnique();
                 entity.HasIndex(r => new { r.IsSent, r.TriggerAtUtc });
+            });
+
+            modelBuilder.Entity<RoleIncomeConfig>(entity =>
+            {
+                entity.HasKey(r => new { r.GuildId, r.RoleId });
+                entity.Property(r => r.GuildId).ValueGeneratedNever();
+                entity.Property(r => r.RoleId).ValueGeneratedNever();
+                entity.ToTable(t =>
+                {
+                    t.HasCheckConstraint(
+                        "CK_RoleIncomeConfigs_Amount_Positive",
+                        "\"Amount\" > 0");
+                    t.HasCheckConstraint(
+                        "CK_RoleIncomeConfigs_Interval_Min",
+                        "\"IntervalSeconds\" >= 60");
+                });
+            });
+
+            modelBuilder.Entity<UserRoleIncomeClaim>(entity =>
+            {
+                entity.HasKey(c => new { c.GuildId, c.UserId, c.RoleId });
+                entity.Property(c => c.GuildId).ValueGeneratedNever();
+                entity.Property(c => c.UserId).ValueGeneratedNever();
+                entity.Property(c => c.RoleId).ValueGeneratedNever();
+                entity.HasIndex(c => new { c.GuildId, c.RoleId })
+                      .HasDatabaseName("IX_UserRoleIncomeClaims_GuildId_RoleId");
             });
         }
     }

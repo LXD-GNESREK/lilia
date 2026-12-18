@@ -61,10 +61,11 @@ namespace Lilia.Presentation.Services
 
             // Register Economy Slash & Component modules unconditionally.
             await _handler.AddModuleAsync<Modules.EconomyModule>(_rootServices);
+            await _handler.AddModuleAsync<Modules.RoleIncomeModule>(_rootServices);
             await _handler.AddModuleAsync<Modules.EconomyStaffModule>(_rootServices);
             await _handler.AddModuleAsync<Modules.EconomyAdminModule>(_rootServices);
             await _handler.AddModuleAsync<Modules.EconomyComponentModule>(_rootServices);
-            _logger.LogInformation("Economy interaction modules registered (EconomyModule, EconomyStaffModule, EconomyAdminModule, EconomyComponentModule).");
+            _logger.LogInformation("Economy interaction modules registered (EconomyModule, RoleIncomeModule, EconomyStaffModule, EconomyAdminModule, EconomyComponentModule).");
 
             _client.Ready += ReadyAsync;
             _handler.Log += LogAsync;

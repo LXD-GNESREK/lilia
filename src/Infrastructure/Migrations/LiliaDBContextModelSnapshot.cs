@@ -172,6 +172,55 @@ namespace Infrastructure.Migrations
                     b.ToTable("GuildEconomyConfigs");
                 });
 
+            modelBuilder.Entity("Lilia.Domain.Entities.Economy.RoleIncomeConfig", b =>
+                {
+                    b.Property<ulong>("GuildId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<ulong>("RoleId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("Amount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("IntervalSeconds")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("GuildId", "RoleId");
+
+                    b.ToTable("RoleIncomeConfigs", t =>
+                        {
+                            t.HasCheckConstraint("CK_RoleIncomeConfigs_Amount_Positive", "\"Amount\" > 0");
+
+                            t.HasCheckConstraint("CK_RoleIncomeConfigs_Interval_Min", "\"IntervalSeconds\" >= 60");
+                        });
+                });
+
+            modelBuilder.Entity("Lilia.Domain.Entities.Economy.UserRoleIncomeClaim", b =>
+                {
+                    b.Property<ulong>("GuildId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<ulong>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<ulong>("RoleId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("LastCollectedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("GuildId", "UserId", "RoleId");
+
+                    b.HasIndex("GuildId", "RoleId")
+                        .HasDatabaseName("IX_UserRoleIncomeClaims_GuildId_RoleId");
+
+                    b.ToTable("UserRoleIncomeClaims");
+                });
+
             modelBuilder.Entity("Lilia.Domain.Entities.Economy.WorkReminder", b =>
                 {
                     b.Property<long>("Id")

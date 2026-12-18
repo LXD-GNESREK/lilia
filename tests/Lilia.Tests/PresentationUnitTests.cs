@@ -212,6 +212,26 @@ namespace Lilia.Tests
             {
                 throw new NotSupportedException();
             }
+
+            public Task<IReadOnlyList<RoleIncomeRuleDto>> GetRoleIncomeRulesAsync(ulong guildId, CancellationToken ct = default)
+            {
+                throw new NotSupportedException();
+            }
+
+            public Task<Result<RoleIncomeRuleDto>> SetRoleIncomeRuleAsync(
+                ulong guildId,
+                ulong roleId,
+                long amount,
+                int intervalSeconds,
+                CancellationToken ct = default)
+            {
+                throw new NotSupportedException();
+            }
+
+            public Task<Result<bool>> RemoveRoleIncomeRuleAsync(ulong guildId, ulong roleId, CancellationToken ct = default)
+            {
+                throw new NotSupportedException();
+            }
         }
     }
 }

@@ -7,5 +7,7 @@ namespace Lilia.Presentation.Services
         Task LogWipeUserAsync(ulong guildId, ulong adminUserId, ulong targetUserId, string? reason, CancellationToken ct = default);
         Task LogWipeGuildAsync(ulong guildId, ulong adminUserId, int accountsReset, CancellationToken ct = default);
         Task LogConfigUpdateAsync(ulong guildId, ulong adminUserId, string summary, CancellationToken ct = default);
+        Task LogRoleIncomeSetAsync(ulong guildId, ulong adminUserId, ulong roleId, long amount, int intervalSeconds, string currencySymbol, CancellationToken ct = default);
+        Task LogRoleIncomeRemovedAsync(ulong guildId, ulong adminUserId, ulong roleId, CancellationToken ct = default);
     }
 }
