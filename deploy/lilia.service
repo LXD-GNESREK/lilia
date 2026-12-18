@@ -1,0 +1,29 @@
+[Unit]
+Description=Lilia Discord Bot (Economy Subsystem)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=lilia
+Group=lilia
+WorkingDirectory=/opt/lilia
+EnvironmentFile=/etc/lilia/lilia.env
+ExecStart=/usr/bin/dotnet /opt/lilia/Presentation.dll
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+KillSignal=SIGINT
+
+# Security hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ReadWritePaths=/var/lib/lilia
+
+[Install]
+WantedBy=multi-user.target

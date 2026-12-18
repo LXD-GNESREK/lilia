@@ -51,6 +51,210 @@ namespace Infrastructure.Migrations
                     b.UseTphMappingStrategy();
                 });
 
+            modelBuilder.Entity("Lilia.Domain.Entities.Economy.EconomyAccount", b =>
+                {
+                    b.Property<ulong>("GuildId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<ulong>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("Balance")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("LastWorkAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("GuildId", "UserId");
+
+                    b.HasIndex("GuildId", "Balance");
+
+                    b.ToTable("EconomyAccounts", t =>
+                        {
+                            t.HasCheckConstraint("CK_EconomyAccounts_Balance_NonNegative", "\"Balance\" >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Lilia.Domain.Entities.Economy.EconomyTransaction", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<ulong?>("AccountUserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<ulong>("ActorUserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("Amount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("BalanceAfter")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("BalanceBefore")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<ulong>("GuildId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<ulong?>("TargetUserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAtUtc");
+
+                    b.HasIndex("GuildId");
+
+                    b.HasIndex("GuildId", "AccountUserId");
+
+                    b.ToTable("EconomyTransactions");
+                });
+
+            modelBuilder.Entity("Lilia.Domain.Entities.Economy.GuildEconomyConfig", b =>
+                {
+                    b.Property<ulong>("GuildId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<ulong?>("AdminStaffRoleId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("CommandPrefix")
+                        .IsRequired()
+                        .HasMaxLength(5)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CurrencyName")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CurrencySymbol")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<ulong?>("EconomyStaffRoleId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<ulong?>("LogChannelId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("WorkCooldownSeconds")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("WorkMaxPayout")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("WorkMinPayout")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("GuildId");
+
+                    b.ToTable("GuildEconomyConfigs");
+                });
+
+            modelBuilder.Entity("Lilia.Domain.Entities.Economy.RoleIncomeConfig", b =>
+                {
+                    b.Property<ulong>("GuildId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<ulong>("RoleId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("Amount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("IntervalSeconds")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("GuildId", "RoleId");
+
+                    b.ToTable("RoleIncomeConfigs", t =>
+                        {
+                            t.HasCheckConstraint("CK_RoleIncomeConfigs_Amount_Positive", "\"Amount\" > 0");
+
+                            t.HasCheckConstraint("CK_RoleIncomeConfigs_Interval_Min", "\"IntervalSeconds\" >= 60");
+                        });
+                });
+
+            modelBuilder.Entity("Lilia.Domain.Entities.Economy.UserRoleIncomeClaim", b =>
+                {
+                    b.Property<ulong>("GuildId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<ulong>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<ulong>("RoleId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("LastCollectedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("GuildId", "UserId", "RoleId");
+
+                    b.HasIndex("GuildId", "RoleId")
+                        .HasDatabaseName("IX_UserRoleIncomeClaims_GuildId_RoleId");
+
+                    b.ToTable("UserRoleIncomeClaims");
+                });
+
+            modelBuilder.Entity("Lilia.Domain.Entities.Economy.WorkReminder", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<ulong>("ChannelId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<ulong>("GuildId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsSent")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("TriggerAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<ulong>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IsSent", "TriggerAtUtc");
+
+                    b.HasIndex("GuildId", "UserId", "TriggerAtUtc")
+                        .IsUnique();
+
+                    b.ToTable("WorkReminders");
+                });
+
             modelBuilder.Entity("Lilia.Domain.Entities.Organisation", b =>
                 {
                     b.Property<Guid>("InternalID")
