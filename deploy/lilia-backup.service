@@ -1,0 +1,17 @@
+[Unit]
+Description=Lilia SQLite WAL Online Backup to OCI Object Storage
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=lilia
+Group=lilia
+ExecStart=/usr/local/bin/backup-lilia.sh
+
+# Security hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/lilia /var/backups/lilia

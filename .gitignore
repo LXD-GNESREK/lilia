@@ -39,7 +39,14 @@ bld/
 *.sqlite
 *.sqlite3
 
+# Abominable Intelligence
+AGENTS.md
+*.agents/*
+deploy/DEPLOY.md
+
 *appsettings.json
 
 ## Publish Output
 lilia-production/
+
+*Note.txt

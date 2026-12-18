@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Lilia SQLite WAL Backup Hourly
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=120
+Unit=lilia-backup.service
+
+[Install]
+WantedBy=timers.target

@@ -11,12 +11,28 @@ namespace Lilia.Presentation.Services
         private readonly DiscordSocketClient _client;
         private readonly IConfiguration _configuration;
         private readonly ILogger<DiscordBotService> _logger;
+        private readonly InteractionHandler _interactionHandler;
+        private readonly PrefixCommandHandler _prefixCommandHandler;
 
-        public DiscordBotService(DiscordSocketClient client, IConfiguration configuration, ILogger<DiscordBotService> logger)
+        public DiscordBotService(
+            DiscordSocketClient client,
+            IConfiguration configuration,
+            ILogger<DiscordBotService> logger,
+            InteractionHandler interactionHandler,
+            PrefixCommandHandler prefixCommandHandler)
         {
             _client = client;
             _configuration = configuration;
             _logger = logger;
+            _interactionHandler = interactionHandler;
+            _prefixCommandHandler = prefixCommandHandler;
+        }
+
+        public override async Task StartAsync(CancellationToken cancellationToken)
+        {
+            await _interactionHandler.InitializeAsync(cancellationToken);
+            await _prefixCommandHandler.InitializeAsync(cancellationToken);
+            await base.StartAsync(cancellationToken);
         }
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -49,6 +65,9 @@ namespace Lilia.Presentation.Services
 
         public override async Task StopAsync(CancellationToken cancellationToken)
         {
+            await _prefixCommandHandler.ShutdownAsync(cancellationToken);
+            await _interactionHandler.ShutdownAsync(cancellationToken);
+            _client.Log -= LogAsync;
             await _client.StopAsync();
             await base.StopAsync(cancellationToken);
         }
